@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>驾驶疲劳记录</title>
+<meta name="theme-color" content="#0f172a">
+<style>
+:root{
+  --bg:#f4f6fb; --card:#ffffff; --ink:#0f172a; --muted:#5b667a; --line:#e3e8f1;
+  --l0:#16a34a; --l1:#eab308; --l2:#f97316; --l3:#dc2626; --off:#cbd5e1;
+  --l0-soft:#dcfce7; --l1-soft:#fef9c3; --l2-soft:#ffedd5; --l3-soft:#fee2e2;
+  --accent:#2563eb; --radius:18px;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0b1120; --card:#131c2e; --ink:#e8edf6; --muted:#9aa6bb; --line:#24314a;
+    --off:#334155; --l0-soft:#0f2e1c; --l1-soft:#33290a; --l2-soft:#3a200c; --l3-soft:#3b1212;
+    --accent:#60a5fa;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  padding:16px 16px 40px;max-width:720px;margin:0 auto}
+h1{font-size:22px;margin:4px 0 2px}
+.sub{color:var(--muted);font-size:14px;margin:0 0 14px}
+.card{background:var(--card);border-radius:var(--radius);padding:18px;margin:0 0 14px;
+  box-shadow:0 1px 2px rgba(15,23,42,.06),0 4px 16px rgba(15,23,42,.04)}
+.card h2{font-size:17px;margin:0 0 12px}
+.status{display:flex;gap:16px;align-items:center}
+.dot{flex:0 0 auto;width:72px;height:72px;border-radius:50%;display:grid;place-items:center;
+  color:#fff;font-size:30px;font-weight:800}
+.status .big{font-size:26px;font-weight:800;line-height:1.2}
+.status .say{color:var(--muted);margin-top:4px}
+.tabs{display:flex;gap:8px;margin:0 0 14px;flex-wrap:wrap}
+.tabs button{flex:1 1 0;min-width:90px;border:1px solid var(--line);background:var(--card);color:var(--ink);
+  border-radius:999px;padding:10px 12px;font:inherit;font-size:15px;cursor:pointer}
+.tabs button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.tile{border-radius:14px;padding:12px;background:var(--bg)}
+.tile .n{font-size:24px;font-weight:800;line-height:1.2;white-space:nowrap}
+.tile .k{color:var(--muted);font-size:14px}
+.share{display:flex;height:22px;border-radius:999px;overflow:hidden;background:var(--off);margin:6px 0 10px}
+.share span{display:block;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;color:var(--muted)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+svg{display:block;width:100%;height:auto}
+.events{list-style:none;margin:0;padding:0}
+.events li{display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.events li:first-child{border-top:0}
+.events .time{flex:0 0 64px;color:var(--muted);font-variant-numeric:tabular-nums}
+.badge{display:inline-block;border-radius:999px;padding:1px 10px;font-size:13px;font-weight:700;color:#fff;margin-right:6px}
+.empty{color:var(--muted);text-align:center;padding:16px 0}
+.days{list-style:none;margin:0;padding:0}
+.days li{padding:10px 0;border-top:1px solid var(--line)}
+.days li:first-child{border-top:0}
+.days .row{display:flex;justify-content:space-between;gap:8px;font-weight:700}
+.days .meta{color:var(--muted);font-size:14px}
+details summary{cursor:pointer;font-weight:700}
+details p{margin:8px 0;color:var(--muted)}
+.levels{display:grid;gap:8px;margin-top:10px}
+.levels div{border-radius:12px;padding:10px 12px}
+form label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
+form input{width:100%;font:inherit;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.btn{display:inline-block;border:0;border-radius:12px;padding:12px 18px;font:inherit;font-weight:700;cursor:pointer;background:var(--accent);color:#fff;margin-top:14px}
+.link{background:none;border:0;color:var(--accent);font:inherit;cursor:pointer;padding:0;text-decoration:underline}
+.err{color:var(--l3);margin-top:8px}
+.foot{color:var(--muted);font-size:13px;text-align:center;margin-top:18px}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<h1>驾驶疲劳记录</h1>
+<p class="sub" id="updated">正在读取…</p>
+
+<section class="card hidden" id="setup">
+  <h2>第一次使用：连接你的记录</h2>
+  <p class="sub">只需要填一次，这台手机会记住。</p>
+  <form id="setupForm">
+    <label for="ch">频道号码（Channel ID）</label>
+    <input id="ch" inputmode="numeric" autocomplete="off" placeholder="例如 1234567" required>
+    <label for="key">读取密码（Read API Key）</label>
+    <input id="key" autocomplete="off" autocapitalize="characters" placeholder="16 个英文字母和数字">
+    <button class="btn" type="submit">开始查看</button>
+    <div class="err" id="setupErr"></div>
+  </form>
+</section>
+
+<div id="main" class="hidden">
+  <section class="card" aria-live="polite">
+    <div class="status">
+      <div class="dot" id="nowDot">–</div>
+      <div>
+        <div class="big" id="nowBig">–</div>
+        <div class="say" id="nowSay"></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="tabs" role="group" aria-label="时间范围">
+    <button type="button" data-range="2h">最近 2 小时</button>
+    <button type="button" data-range="today" aria-pressed="true">今天</button>
+    <button type="button" data-range="7d">最近 7 天</button>
+  </div>
+
+  <section class="card">
+    <h2 id="sumTitle">今天的总结</h2>
+    <div class="tiles">
+      <div class="tile"><div class="n" id="tDrive">–</div><div class="k">开车时间</div></div>
+      <div class="tile"><div class="n" id="tTired">–</div><div class="k">疲劳提醒（黄灯）</div></div>
+      <div class="tile"><div class="n" id="tWarn">–</div><div class="k">严重警告（橙 / 红）</div></div>
+      <div class="tile"><div class="n" id="tDoze">–</div><div class="k">打瞌睡（闭眼超过 1 秒）</div></div>
+    </div>
+    <h2 style="margin-top:16px">这段时间的状态比例</h2>
+    <div class="share" id="share"></div>
+    <div class="legend" id="shareLegend"></div>
+  </section>
+
+  <section class="card" id="chartCard">
+    <h2>疲劳曲线</h2>
+    <p class="sub" style="margin-bottom:8px">柱子越高、颜色越红，代表越疲劳。灰色空白代表没有在开车。</p>
+    <div id="chart"></div>
+  </section>
+
+  <section class="card hidden" id="daysCard">
+    <h2>每天的情况</h2>
+    <ul class="days" id="days"></ul>
+  </section>
+
+  <section class="card">
+    <h2>需要注意的时刻</h2>
+    <ul class="events" id="events"></ul>
+  </section>
+
+  <section class="card">
+    <details>
+      <summary>颜色代表什么？</summary>
+      <div class="levels">
+        <div style="background:var(--l0-soft)"><b style="color:var(--l0)">绿色 · 清醒</b><br>眼睛和头部都正常。</div>
+        <div style="background:var(--l1-soft)"><b style="color:#a16207">黄色 · 有点疲劳</b><br>眨眼变慢变多、打哈欠，系统会亮黄灯并提醒休息。</div>
+        <div style="background:var(--l2-soft)"><b style="color:#c2410c">橙色 · 警告</b><br>眼睛闭上 3 秒，或疲劳时低头，蜂鸣器会响。</div>
+        <div style="background:var(--l3-soft)"><b style="color:var(--l3)">红色 · 危险</b><br>打瞌睡 5 秒以上，全部灯亮、蜂鸣加振动。</div>
+      </div>
+      <p>系统每 20 秒记录一次，记录的是那 20 秒内最严重的状态。</p>
+    </details>
+  </section>
+
+  <p class="foot">每分钟自动更新 · <button class="link" id="changeBtn" type="button">更换频道</button></p>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const LEVEL = [
+    {name: "清醒", long: "清醒 · 状态良好", color: "var(--l0)", soft: "var(--l0-soft)"},
+    {name: "有点疲劳", long: "有点疲劳 · 建议休息", color: "var(--l1)", soft: "var(--l1-soft)"},
+    {name: "警告", long: "警告 · 出现闭眼或低头", color: "var(--l2)", soft: "var(--l2-soft)"},
+    {name: "危险", long: "危险 · 正在打瞌睡", color: "var(--l3)", soft: "var(--l3-soft)"},
+  ];
+  const STEP = 20;                 // seconds per record (fatigue_v8.py iot_interval)
+  const GAP = 120;                 // a gap longer than this = not driving
+  const STORE = "fatigue-dashboard-v1";
+  const $ = (id) => document.getElementById(id);
+  let cfg = null, range = "today", timer = null;
+
+  // ---------- settings: URL hash (#channel=..&key=..) or this phone's storage ----------
+  function loadCfg() {
+    const h = new URLSearchParams(location.hash.slice(1));
+    if (new URLSearchParams(location.search).has("demo")) return {demo: true};
+    if (h.get("channel")) {
+      const c = {channel: h.get("channel"), key: h.get("key") || ""};
+      save(c);
+      history.replaceState(null, "", location.pathname + location.search);   // keep the key out of the address bar
+      return c;
+    }
+    try { return JSON.parse(localStorage.getItem(STORE) || "null"); } catch (e) { return null; }
+  }
+  function save(c) { try { localStorage.setItem(STORE, JSON.stringify(c)); } catch (e) {} }
+
+  // ---------- data ----------
+  const pad = (n) => String(n).padStart(2, "0");
+  const utc = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
+
+  async function fetchChunk(start, end) {
+    const u = new URL(`https://api.thingspeak.com/channels/${encodeURIComponent(cfg.channel)}/feeds.json`);
+    if (cfg.key) u.searchParams.set("api_key", cfg.key);
+    u.searchParams.set("start", utc(start));
+    u.searchParams.set("end", utc(end));
+    u.searchParams.set("results", "8000");
+    const r = await fetch(u.toString());
+    if (r.status === 400 || r.status === 404) throw new Error("auth");
+    if (!r.ok) throw new Error("net");
+    const j = await r.json();
+    if (j === -1 || !j.feeds) throw new Error("auth");
+    return j.feeds;
+  }
+
+  async function getRecords(start, end) {
+    if (cfg.demo) return demoRecords(start, end);
+    const chunks = [];
+    for (let s = new Date(start); s < end; s = new Date(s.getTime() + 86400000)) {
+      chunks.push(fetchChunk(s, new Date(Math.min(end.getTime(), s.getTime() + 86400000))));
+    }
+    const feeds = (await Promise.all(chunks)).flat();
+    return feeds.map((f) => ({
+      t: new Date(f.created_at),
+      level: clampLevel(f.field1),
+      ms: num(f.field4), yawns: num(f.field5), head: num(f.field6),
+      status: typeof f.status === "string" ? f.status : "",
+    })).filter((r) => !isNaN(r.t)).sort((a, b) => a.t - b.t);
+  }
+  const num = (v) => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
+  const clampLevel = (v) => Math.max(0, Math.min(3, Math.round(num(v))));
+
+  // ---------- plain-language text ----------
+  function explain(status, level) {
+    const s = String(status || "");
+    const sec = (m) => (m ? `${parseFloat(m[1]).toFixed(1)} 秒` : "");
+    let m;
+    if ((m = s.match(/SEVERE: dozing ([\d.]+)/))) return `打瞌睡 ${sec(m)}`;
+    if ((m = s.match(/Eyes closed ([\d.]+)/))) return `眼睛闭上了 ${sec(m)}`;
+    if ((m = s.match(/Dozing ([\d.]+)/))) return `打瞌睡 ${sec(m)}`;
+    if ((m = s.match(/Head down ([\d.]+)s \(head fell\)/))) return `头垂了下去 ${sec(m)}`;
+    if ((m = s.match(/Head down ([\d.]+)s \(eyes off road\)/))) return `低头没看路 ${sec(m)}`;
+    if ((m = s.match(/Head down ([\d.]+)/))) return `疲劳低头 ${sec(m)}`;
+    if ((m = s.match(/PERCLOS (\d+)/))) return `1 分钟里有 ${m[1]}% 的时间闭着眼`;
+    if (/Repeated warnings/.test(s)) return "5 分钟内多次警告";
+    if (/Microsleep/.test(s)) return "短暂打瞌睡";
+    if (/Yawning/.test(s)) return "频繁打哈欠";
+    if (/Slow blinks/.test(s)) return "眨眼变慢";
+    if (/Frequent blinking/.test(s)) return "眨眼太频繁";
+    if (/Face not visible/.test(s)) return "看不到驾驶员的脸";
+    return ["一切正常", "出现疲劳迹象", "出现闭眼或低头", "打瞌睡"][level];
+  }
+  function dur(sec) {
+    if (sec < 60) return sec > 0 ? "不到 1 分钟" : "0 分钟";
+    const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
+    return h ? `${h}小时${m}分` : `${m}分钟`;
+  }
+  function ago(d) {
+    const s = (Date.now() - d) / 1000;
+    if (s < 60) return "刚刚";
+    if (s < 3600) return `${Math.round(s / 60)} 分钟前`;
+    if (s < 86400) return `${Math.round(s / 3600)} 小时前`;
+    return `${Math.round(s / 86400)} 天前`;
+  }
+  const hhmm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const WD = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+
+  // ---------- rendering ----------
+  function setText(id, v) { $(id).textContent = v; }
+
+  function renderNow(recs) {
+    const last = recs[recs.length - 1];
+    const dot = $("nowDot");
+    if (!last || (Date.now() - last.t) / 1000 > GAP) {
+      dot.style.background = "var(--off)";
+      dot.textContent = "–";
+      setText("nowBig", "目前没有在开车");
+      setText("nowSay", last ? `最后一次记录是 ${ago(last.t)}（${hhmm(last.t)}）` : "这段时间还没有记录");
+      return;
+    }
+    const L = LEVEL[last.level];
+    dot.style.background = L.color;
+    dot.textContent = ["✓", "!", "!!", "!!!"][last.level];
+    setText("nowBig", L.long);
+    setText("nowSay", `正在开车 · ${explain(last.status, last.level)} · ${ago(last.t)}更新`);
+  }
+
+  function summarize(recs) {
+    const s = {drive: recs.length * STEP, tired: 0, warn: 0, doze: 0, yawns: 0, byLevel: [0, 0, 0, 0]};
+    let prev = 0, prevT = null;
+    for (const r of recs) {
+      const gap = prevT && (r.t - prevT) / 1000 > GAP;
+      if (gap) prev = 0;
+      if (r.level === 1 && prev < 1) s.tired++;
+      if (r.level >= 2 && prev < 2) s.warn++;
+      s.doze += r.ms;
+      s.yawns += r.yawns;
+      s.byLevel[r.level] += STEP;
+      prev = r.level; prevT = r.t;
+    }
+    return s;
+  }
+
+  function renderSummary(recs, title) {
+    const s = summarize(recs);
+    setText("sumTitle", title);
+    setText("tDrive", dur(s.drive));
+    setText("tTired", `${s.tired} 次`);
+    setText("tWarn", `${s.warn} 次`);
+    setText("tDoze", `${s.doze} 次`);
+    const share = $("share"), leg = $("shareLegend");
+    share.textContent = ""; leg.textContent = "";
+    const total = s.byLevel.reduce((a, b) => a + b, 0);
+    LEVEL.forEach((L, i) => {
+      const pct = total ? (s.byLevel[i] / total) * 100 : 0;
+      if (pct > 0) {
+        const sp = document.createElement("span");
+        sp.style.width = pct + "%"; sp.style.background = L.color; sp.title = `${L.name} ${pct.toFixed(0)}%`;
+        share.appendChild(sp);
+      }
+      const it = document.createElement("span");
+      const sw = document.createElement("i"); sw.style.background = L.color;
+      it.appendChild(sw);
+      it.appendChild(document.createTextNode(`${L.name} ${total ? pct.toFixed(0) : 0}%`));
+      leg.appendChild(it);
+    });
+  }
+
+  function renderChart(recs, start, end) {
+    if (recs.length && range === "today") {         // start at the first drive, not at midnight
+      const first = new Date(recs[0].t); first.setMinutes(first.getMinutes() < 30 ? 0 : 30, 0, 0);
+      start = new Date(Math.max(start.getTime(), first.getTime() - 30 * 60000));
+    }
+    const W = 600, H = 250, top = 12, base = 196, left = 64, right = 6;
+    const x = (d) => left + ((d - start) / (end - start)) * (W - left - right);
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", "疲劳曲线");
+    const el = (tag, attrs, text) => {
+      const e = document.createElementNS(NS, tag);
+      for (const k in attrs) e.setAttribute(k, attrs[k]);
+      if (text != null) e.textContent = text;
+      svg.appendChild(e); return e;
+    };
+    const lvlY = (l) => base - ((l + 1) / 4) * (base - top);
+    el("rect", {x: left, y: top, width: W - left - right, height: base - top, fill: "var(--bg)", rx: 8});
+    ["清醒", "疲劳", "警告", "危险"].forEach((n, i) => {
+      el("line", {x1: left, x2: W - right, y1: lvlY(i), y2: lvlY(i), stroke: "var(--line)", "stroke-width": 1});
+      el("text", {x: left - 8, y: lvlY(i) + 7, "text-anchor": "end", "font-size": 21, fill: "var(--muted)"}, n);
+    });
+    const colors = ["var(--l0)", "var(--l1)", "var(--l2)", "var(--l3)"];
+    const bw = Math.max(1.2, ((STEP * 1000) / (end - start)) * (W - left - right));
+    for (const r of recs) {
+      const y = lvlY(r.level);
+      el("rect", {x: x(r.t) - bw, y, width: bw + 0.4, height: base - y, fill: colors[r.level]});
+    }
+    const spanH = (end - start) / 3600000;
+    const stepH = spanH <= 2.5 ? 0.5 : spanH <= 6 ? 1 : spanH <= 12 ? 3 : 4;
+    const t0 = new Date(start); t0.setMinutes(0, 0, 0);
+    for (let t = t0.getTime(); t <= end; t += stepH * 3600000) {
+      if (t < start) continue;
+      const d = new Date(t), xx = x(d);
+      el("line", {x1: xx, x2: xx, y1: base, y2: base + 6, stroke: "var(--muted)"});
+      el("text", {x: xx, y: base + 32, "text-anchor": "middle", "font-size": 21, fill: "var(--muted)"}, hhmm(d));
+    }
+    const box = $("chart"); box.textContent = ""; box.appendChild(svg);
+    if (!recs.length) {
+      const p = document.createElement("p"); p.className = "empty"; p.textContent = "这段时间没有开车记录";
+      box.appendChild(p);
+    }
+  }
+
+  function renderDays(recs, start, end) {
+    const ul = $("days"); ul.textContent = "";
+    const days = [];
+    for (let d = new Date(end); d >= start; d = new Date(d.getTime() - 86400000)) {
+      const s = new Date(d); s.setHours(0, 0, 0, 0);
+      const e = new Date(s.getTime() + 86400000);
+      days.push({s, e, recs: recs.filter((r) => r.t >= s && r.t < e)});
+      if (days.length >= 7) break;
+    }
+    for (const day of days) {
+      const sm = summarize(day.recs);
+      const li = document.createElement("li");
+      const row = document.createElement("div"); row.className = "row";
+      const a = document.createElement("span"); a.textContent = `${WD[day.s.getDay()]} ${day.s.getMonth() + 1}/${day.s.getDate()}`;
+      const b = document.createElement("span");
+      const worst = day.recs.reduce((m, r) => Math.max(m, r.level), 0);
+      b.textContent = day.recs.length ? LEVEL[worst].name : "没开车";
+      b.style.color = day.recs.length ? LEVEL[worst].color : "var(--muted)";
+      row.append(a, b);
+      const meta = document.createElement("div"); meta.className = "meta";
+      meta.textContent = day.recs.length
+        ? `开车 ${dur(sm.drive)} · 疲劳提醒 ${sm.tired} 次 · 严重警告 ${sm.warn} 次 · 打瞌睡 ${sm.doze} 次`
+        : "这一天没有记录";
+      li.append(row, meta); ul.appendChild(li);
+    }
+  }
+
+  function renderEvents(recs) {
+    const ul = $("events"); ul.textContent = "";
+    const out = [];
+    let prev = 0, prevT = null;
+    for (const r of recs) {
+      if (prevT && (r.t - prevT) / 1000 > GAP) prev = 0;
+      if (r.level >= 2 && (prev < 2 || r.level > prev)) out.push(r);
+      else if (r.level === 1 && prev < 1) out.push(r);
+      prev = r.level; prevT = r.t;
+    }
+    if (!out.length) {
+      const li = document.createElement("li"); li.className = "empty"; li.textContent = "没有疲劳或警告，很好！";
+      ul.appendChild(li); return;
+    }
+    for (const r of out.reverse().slice(0, 30)) {
+      const li = document.createElement("li");
+      const tm = document.createElement("span"); tm.className = "time";
+      tm.textContent = range === "7d" ? `${r.t.getMonth() + 1}/${r.t.getDate()} ${hhmm(r.t)}` : hhmm(r.t);
+      const body = document.createElement("span");
+      const bd = document.createElement("span"); bd.className = "badge";
+      bd.style.background = LEVEL[r.level].color; bd.textContent = LEVEL[r.level].name;
+      body.append(bd, document.createTextNode(explain(r.status, r.level)));
+      li.append(tm, body); ul.appendChild(li);
+    }
+  }
+
+  function rangeBounds() {
+    const end = new Date();
+    if (range === "2h") return [new Date(end.getTime() - 2 * 3600000), end, "最近 2 小时的总结"];
+    if (range === "7d") { const s = new Date(end); s.setHours(0, 0, 0, 0); return [new Date(s.getTime() - 6 * 86400000), end, "最近 7 天的总结"]; }
+    const s = new Date(end); s.setHours(0, 0, 0, 0);
+    return [s, end, "今天的总结"];
+  }
+
+  async function refresh() {
+    const [start, end, title] = rangeBounds();
+    try {
+      const recs = await getRecords(start, end);
+      const nowRecs = range === "2h" ? recs : await getRecords(new Date(Date.now() - 10 * 60000), new Date());
+      renderNow(nowRecs);
+      renderSummary(recs, title);
+      $("chartCard").classList.toggle("hidden", range === "7d");
+      $("daysCard").classList.toggle("hidden", range !== "7d");
+      if (range === "7d") renderDays(recs, start, end); else renderChart(recs, start, end);
+      renderEvents(recs);
+      setText("updated", `${cfg.demo ? "示范数据 · " : ""}更新于 ${hhmm(new Date())}`);
+    } catch (e) {
+      if (e.message === "auth" && !cfg.demo) { showSetup("频道号码或读取密码不对，请再检查一次。"); return; }
+      setText("updated", "暂时连不上网络，会自动再试");
+    }
+  }
+
+  function showSetup(msg) {
+    $("main").classList.add("hidden");
+    $("setup").classList.remove("hidden");
+    setText("setupErr", msg || "");
+    setText("updated", "还没有连接记录");
+    if (cfg && cfg.channel) { $("ch").value = cfg.channel; $("key").value = cfg.key || ""; }
+  }
+  function showMain() {
+    $("setup").classList.add("hidden");
+    $("main").classList.remove("hidden");
+    refresh();
+    clearInterval(timer);
+    timer = setInterval(refresh, 60000);
+  }
+
+  $("setupForm").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const ch = $("ch").value.trim(), key = $("key").value.trim();
+    if (!/^\d+$/.test(ch)) { setText("setupErr", "频道号码只有数字。"); return; }
+    cfg = {channel: ch, key};
+    save(cfg);
+    showMain();
+  });
+  $("changeBtn").addEventListener("click", () => showSetup(""));
+  document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => {
+    range = b.dataset.range;
+    document.querySelectorAll(".tabs button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    refresh();
+  }));
+
+  // ---------- demo data (?demo) for trying the page without a channel ----------
+  function demoRecords(start, end) {
+    const out = [];
+    const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+    for (let d = 0; d < 7; d++) {
+      const base = new Date(dayStart.getTime() - d * 86400000);
+      const trips = d === 0 ? [[7.8, 9.0, 0.2], [Math.max(10, new Date().getHours() + new Date().getMinutes() / 60 - 1.4), new Date().getHours() + new Date().getMinutes() / 60, 1]]
+        : [[7.9, 8.9, 0.1 + d * 0.03], [17.6, 19.0 + (d % 3) * 0.3, 0.5 + (d % 2) * 0.3]];
+      for (const [h0, h1, tired] of trips) {
+        for (let h = h0; h < h1; h += STEP / 3600) {
+          const t = new Date(base.getTime() + h * 3600000);
+          if (t < start || t > end) continue;
+          const p = (h - h0) / (h1 - h0);
+          const x = Math.sin(h * 37.1 + d) * 0.5 + 0.5;
+          let level = 0;
+          if (p * tired > 0.35 && x > 0.55) level = 1;
+          if (p * tired > 0.6 && x > 0.82) level = 2;
+          if (p * tired > 0.8 && x > 0.95) level = 3;
+          out.push({t, level, ms: level >= 3 ? 1 : 0, yawns: level === 1 && x > 0.7 ? 1 : 0, head: level >= 2 && x > 0.9 ? 1 : 0,
+            status: level === 3 ? "SEVERE: dozing 5.2s" : level === 2 ? (x > 0.9 ? "Head down 2.7s (fatigue)" : "Eyes closed 3.1s") : ""});
+        }
+      }
+    }
+    return out.sort((a, b) => a.t - b.t);
+  }
+
+  cfg = loadCfg();
+  if (cfg && (cfg.demo || cfg.channel)) showMain(); else showSetup("");
+})();
+</script>
+</body>
+</html>
